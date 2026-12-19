@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Heart, Send, Share2, X } from 'lucide-react';
+import { Check, ChevronDown, Globe, Heart, Lock, Plus, Send, Share2, Trash2, X } from 'lucide-react';
 import type { Board, BurstOrigin, Pin } from '../types/moodboard';
+import { isSafeHttpUrl } from '../lib/firestoreValidation';
 import { getRelatedPins, isPinInBoard, isPinSaved } from '../utils/moodboardLogic';
 import { extractPaletteFromImage } from '../utils/paletteExtractor';
 import { EditorialMiniThumb, EditorialPinArt } from './EditorialPinArt';
@@ -11,11 +12,16 @@ interface PinDetailModalProps {
   pin: Pin | null;
   allPins: Pin[];
   boards: Board[];
+  isSignedIn: boolean;
+  canDelete: boolean;
   highlightPaletteSignal?: number;
   onClose: () => void;
+  onSignIn: () => void;
+  onOpenCreateBoard: () => void;
   onToggleBoard: (pinId: string, boardId: string, origin: BurstOrigin) => void;
   onAddComment: (pinId: string, text: string) => { error: string | null };
   onShare: (pin: Pin) => void;
+  onDelete: (pin: Pin) => void;
   onCopyHex: (hex: string) => void;
   onSelectRelated: (pin: Pin) => void;
 }
@@ -24,11 +30,16 @@ export function PinDetailModal({
   pin,
   allPins,
   boards,
+  isSignedIn,
+  canDelete,
   highlightPaletteSignal = 0,
   onClose,
+  onSignIn,
+  onOpenCreateBoard,
   onToggleBoard,
   onAddComment,
   onShare,
+  onDelete,
   onCopyHex,
   onSelectRelated,
 }: PinDetailModalProps) {
@@ -37,6 +48,7 @@ export function PinDetailModal({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const [livePalette, setLivePalette] = useState<string[] | null>(null);
   const [hoveredSwatch, setHoveredSwatch] = useState<string | null>(null);
@@ -47,6 +59,7 @@ export function PinDetailModal({
     setCommentError(null);
     setBoardMenuOpen(false);
     setImgFailed(false);
+    setAvatarFailed(false);
     setCopiedHex(null);
     setHoveredSwatch(null);
     setLivePalette(null);
@@ -108,6 +121,10 @@ export function PinDetailModal({
 
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isSignedIn) {
+      onSignIn();
+      return;
+    }
     const res = onAddComment(pin.id, commentText);
     if (res.error) {
       setCommentError(res.error);
@@ -116,6 +133,10 @@ export function PinDetailModal({
     setCommentText('');
     setCommentError(null);
   };
+
+  const showCreatorAvatar = Boolean(
+    pin.creator.avatarUrl && isSafeHttpUrl(pin.creator.avatarUrl) && !avatarFailed
+  );
 
   return (
     <div
@@ -251,7 +272,13 @@ export function PinDetailModal({
             <div className="relative">
               <LiquidButton
                 type="button"
-                onClick={() => setBoardMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  if (!isSignedIn) {
+                    onSignIn();
+                    return;
+                  }
+                  setBoardMenuOpen((prev) => !prev);
+                }}
                 aria-expanded={boardMenuOpen}
                 className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] ${
                   saved
@@ -261,53 +288,80 @@ export function PinDetailModal({
               >
                 <Heart className="h-4 w-4 fill-white/90 text-white" aria-hidden="true" />
                 <span>
-                  {saved ? `Saved (${pin.boardIds.length})` : 'Save to Board'}
+                  {!isSignedIn
+                    ? 'Sign in to Save'
+                    : saved
+                      ? `Saved (${pin.boardIds.length})`
+                      : 'Save to Board'}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-90" aria-hidden="true" />
+                {isSignedIn && <ChevronDown className="h-3.5 w-3.5 opacity-90" aria-hidden="true" />}
               </LiquidButton>
 
-              {boardMenuOpen && (
+              {isSignedIn && boardMenuOpen && (
                 <div
                   role="menu"
                   aria-label="Choose boards for this pin"
                   className="absolute left-0 top-full z-30 mt-2 w-64 rounded-2xl border border-[#ebd0dc] bg-[#fffdf9] p-2 shadow-[0_18px_40px_-14px_rgba(120,56,84,0.28)]"
                 >
                   <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-medium text-[#8c6377]">
-                    Select one or more boards
+                    Save to your personal boards
                   </p>
-                  {boards.map((board) => {
-                    const included = isPinInBoard(pin, board.id);
-                    return (
-                      <button
-                        key={board.id}
-                        type="button"
-                        role="menuitemcheckbox"
-                        aria-checked={included}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          onToggleBoard(pin.id, board.id, {
-                            x: rect.left + rect.width / 2,
-                            y: rect.top + rect.height / 2,
-                          });
-                        }}
-                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${
-                          included
-                            ? 'bg-[#ffe8f1] font-medium text-[#3d2130]'
-                            : 'text-[#5b3547] hover:bg-[#fff4f8]'
-                        }`}
-                      >
-                        <span className="truncate">
-                          <span aria-hidden="true" className="mr-1.5">
-                            {board.emoji}
+                  {boards.length === 0 ? (
+                    <p className="px-2.5 py-2 text-xs text-[#8c6377]">
+                      You haven&apos;t created a board yet.
+                    </p>
+                  ) : (
+                    boards.map((board) => {
+                      const included = isPinInBoard(pin, board.id);
+                      const isPublic = board.isPublic !== false;
+                      return (
+                        <button
+                          key={board.id}
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={included}
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            onToggleBoard(pin.id, board.id, {
+                              x: rect.left + rect.width / 2,
+                              y: rect.top + rect.height / 2,
+                            });
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${
+                            included
+                              ? 'bg-[#ffe8f1] font-medium text-[#3d2130]'
+                              : 'text-[#5b3547] hover:bg-[#fff4f8]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span aria-hidden="true">{board.emoji}</span>
+                            <span className="truncate">{board.name}</span>
+                            {isPublic ? (
+                              <Globe className="h-3 w-3 shrink-0 text-[#c85c82]/70" aria-hidden="true" />
+                            ) : (
+                              <Lock className="h-3 w-3 shrink-0 text-[#8c5eb8]/80" aria-hidden="true" />
+                            )}
                           </span>
-                          {board.name}
-                        </span>
-                        {included && (
-                          <Check className="h-4 w-4 shrink-0 text-[#c85c82]" aria-hidden="true" />
-                        )}
-                      </button>
-                    );
-                  })}
+                          {included && (
+                            <Check className="h-4 w-4 shrink-0 text-[#c85c82]" aria-hidden="true" />
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                  <div className="mt-1 border-t border-[#f1dae4] pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBoardMenuOpen(false);
+                        onOpenCreateBoard();
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[#ab4369] hover:bg-[#fff2f6]"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Create new board</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -320,6 +374,18 @@ export function PinDetailModal({
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Share</span>
             </LiquidButton>
+
+            {canDelete && (
+              <LiquidButton
+                type="button"
+                onClick={() => onDelete(pin)}
+                aria-label={`Delete "${pin.title}"`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#ecc0cf] bg-[#fff0f5] px-3 py-2 text-sm font-medium text-[#9e355c] hover:bg-[#ffe1ec] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Delete</span>
+              </LiquidButton>
+            )}
           </div>
 
           {/* Title & Description */}
@@ -339,13 +405,23 @@ export function PinDetailModal({
 
           {/* Creator & unboxed typographic tags */}
           <div className="mt-4 flex items-center gap-2.5 border-y border-[#ecd2dd]/60 py-3">
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white text-xs font-semibold text-[#542a3e] shadow-sm"
-              style={{ background: pin.creator.avatarGradient }}
-            >
-              {pin.creator.initials}
-            </span>
+            {showCreatorAvatar ? (
+              <img
+                src={pin.creator.avatarUrl!}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="h-8 w-8 shrink-0 rounded-full border border-white object-cover shadow-sm"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white text-xs font-semibold text-[#542a3e] shadow-sm"
+                style={{ background: pin.creator.avatarGradient }}
+              >
+                {pin.creator.initials}
+              </span>
+            )}
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-[#3d2130]">{pin.creator.name}</p>
               <p className="truncate text-xs text-[#8d6477]">{pin.creator.handle}</p>
@@ -461,7 +537,7 @@ export function PinDetailModal({
                     setCommentText(e.target.value);
                     if (commentError) setCommentError(null);
                   }}
-                  placeholder="Write a sweet note..."
+                  placeholder={isSignedIn ? 'Write a sweet note...' : 'Sign in to leave a sweet note...'}
                   aria-label="Add a comment"
                   className="flex-1 rounded-full border border-[#e7c4d3] bg-white/88 px-4 py-2 text-sm text-[#3d2130] placeholder:text-[#a2798c] focus:border-[#d384a6] focus:outline-none focus:ring-2 focus:ring-[#ffe4ed]"
                 />

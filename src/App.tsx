@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { MotionConfig } from 'framer-motion';
 import { RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { BoardsStrip } from './components/BoardsStrip';
@@ -19,7 +20,26 @@ import { PondRippleCanvas } from './components/PondRippleCanvas';
 import { SavedBoardsModal } from './components/SavedBoardsModal';
 import { SparkleTrailCanvas } from './components/SparkleTrailCanvas';
 import { TopNav } from './components/TopNav';
-import { DEFAULT_BOARDS, SEED_PINS } from './data/seedData';
+import { SEED_PINS } from './data/seedData';
+import { auth, googleProvider } from './lib/firebase';
+import {
+  createFirestoreBoard,
+  createFirestorePin,
+  deleteFirestoreBoard,
+  deleteFirestorePin,
+  subscribePublicPins,
+  subscribeUserBoards,
+  togglePinInFirestoreBoard,
+  updateFirestoreBoard,
+} from './lib/firestoreService';
+import {
+  canDeletePin,
+  getFriendlyAuthError,
+  getFriendlyFirestoreError,
+  mergeGalleryPins,
+  type SanitizedBoardDraft,
+  type SanitizedPinDraft,
+} from './lib/firestoreValidation';
 import {
   CATEGORIES,
   type AppTab,
@@ -32,39 +52,23 @@ import {
   type ShatterRect,
   type VibeTheme,
 } from './types/moodboard';
-import {
-  addCommentToPin,
-  filterPins,
-  quickToggleSave,
-  removePinById,
-  restorePinAtIndex,
-  togglePinInBoard,
-} from './utils/moodboardLogic';
+import { addCommentToPin, filterPins } from './utils/moodboardLogic';
 import type { ScrapbookPolaroid } from './utils/scrapbookLogic';
 import { nextVibeTheme, seedInitialCanvasItems, VIBE_THEMES } from './utils/studioLogic';
 import {
-  loadBoards,
   loadCanvasItems,
   loadCanvasSurface,
-  loadPins,
   loadScrapbookItems,
   loadVibeTheme,
-  saveBoards,
   saveCanvasItems,
   saveCanvasSurface,
-  savePins,
   saveScrapbookItems,
   saveVibeTheme,
 } from './utils/storage';
 
-interface UndoEntry {
-  pin: Pin;
-  index: number;
-}
-
 interface ToastState {
   message: string;
-  undoKind?: 'pin' | 'canvas';
+  undoKind?: 'canvas';
 }
 
 export default function App() {
@@ -74,8 +78,14 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const vibePulseRef = useRef<number | null>(null);
 
-  const [boards, setBoards] = useState<Board[]>(() => loadBoards());
-  const [pins, setPins] = useState<Pin[]>(() => loadPins());
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [firestorePins, setFirestorePins] = useState<Pin[]>([]);
+  const [userBoards, setUserBoards] = useState<Board[]>([]);
+  const [localCommentsByPinId, setLocalCommentsByPinId] = useState<Record<string, Pin['comments']>>({});
+
   const [activeTab, setActiveTab] = useState<AppTab>('discover');
   const [vibe, setVibe] = useState<VibeTheme>(() => loadVibeTheme());
   const [vibeFlash, setVibeFlash] = useState(false);
@@ -84,8 +94,7 @@ export default function App() {
   const [canvasItems, setCanvasItems] = useState<CanvasItem[]>(() => {
     const saved = loadCanvasItems();
     if (saved !== null) return saved;
-    const initialSavedPins = loadPins().filter((p) => p.boardIds.length > 0);
-    return seedInitialCanvasItems(initialSavedPins);
+    return seedInitialCanvasItems(SEED_PINS.slice(0, 6));
   });
   const [lastClearedCanvas, setLastClearedCanvas] = useState<CanvasItem[] | null>(null);
 
@@ -100,20 +109,66 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [createBoardOpen, setCreateBoardOpen] = useState(false);
+  const [editingBoard, setEditingBoard] = useState<Board | null>(null);
   const [createPinOpen, setCreatePinOpen] = useState(false);
   const [savedBoardsOpen, setSavedBoardsOpen] = useState(false);
   const [photoTrailEnabled, setPhotoTrailEnabled] = useState(true);
-  const [lastDeleted, setLastDeleted] = useState<UndoEntry | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  useEffect(() => {
-    saveBoards(boards);
-  }, [boards]);
+  const showToast = useCallback((message: string, undoKind?: 'canvas') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ message, undoKind });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      if (undoKind === 'canvas') setLastClearedCanvas(null);
+    }, undoKind ? 5500 : 3200);
+  }, []);
 
+  // Firebase Auth listener
   useEffect(() => {
-    savePins(pins);
-  }, [pins]);
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthLoading(false);
+      if (!nextUser) {
+        setUserBoards([]);
+        setActiveBoardId(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
 
+  // Public gallery real-time Firestore subscription (open to everyone)
+  useEffect(() => {
+    const unsubscribe = subscribePublicPins(
+      (nextPins) => {
+        setFirestorePins(nextPins);
+      },
+      () => {
+        // Starter fallback pins keep the gallery lush if rules or network block live reads
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  // Personal user boards real-time subscription (only when signed in)
+  useEffect(() => {
+    if (!user) {
+      setUserBoards([]);
+      return;
+    }
+    const unsubscribe = subscribeUserBoards(
+      user.uid,
+      (nextBoards) => {
+        setUserBoards(nextBoards);
+      },
+      (err) => {
+        showToast(getFriendlyFirestoreError(err, 'load your boards'));
+      }
+    );
+    return () => unsubscribe();
+  }, [user, showToast]);
+
+  // Keep UI preferences in localStorage
   useEffect(() => {
     saveVibeTheme(vibe);
     document.documentElement.dataset.vibe = vibe;
@@ -138,15 +193,14 @@ export default function App() {
     };
   }, []);
 
-  const showToast = useCallback((message: string, undoKind?: 'pin' | 'canvas') => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setToast({ message, undoKind });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      if (undoKind === 'pin') setLastDeleted(null);
-      if (undoKind === 'canvas') setLastClearedCanvas(null);
-    }, undoKind ? 5500 : 2800);
-  }, []);
+  const pins = useMemo(() => {
+    const merged = mergeGalleryPins(firestorePins, SEED_PINS, userBoards);
+    if (Object.keys(localCommentsByPinId).length === 0) return merged;
+    return merged.map((pin) => {
+      const extra = localCommentsByPinId[pin.id];
+      return extra ? { ...pin, comments: extra } : pin;
+    });
+  }, [firestorePins, userBoards, localCommentsByPinId]);
 
   const filteredPins = useMemo(
     () =>
@@ -176,8 +230,8 @@ export default function App() {
     scrapbookOpen;
 
   const activeBoard = useMemo(
-    () => boards.find((b) => b.id === activeBoardId) ?? null,
-    [boards, activeBoardId]
+    () => userBoards.find((b) => b.id === activeBoardId) ?? null,
+    [userBoards, activeBoardId]
   );
 
   const selectedPin = useMemo(
@@ -197,10 +251,48 @@ export default function App() {
           ? 'home'
           : 'home';
 
+  const handleSignIn = useCallback(async () => {
+    if (signingIn) return;
+    setSigningIn(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const firstName = cred.user.displayName?.split(' ')[0] || 'Dreamer';
+      showToast(`Welcome back, ${firstName}`);
+    } catch (err) {
+      showToast(getFriendlyAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  }, [signingIn, showToast]);
+
+  const handleSignOut = useCallback(async () => {
+    try {
+      await signOut(auth);
+      setSavedBoardsOpen(false);
+      setCreateBoardOpen(false);
+      setCreatePinOpen(false);
+      setActiveBoardId(null);
+      showToast('Signed out gracefully');
+    } catch {
+      showToast('Could not sign out right now.');
+    }
+  }, [showToast]);
+
+  const requireSignedIn = useCallback(
+    (actionLabel: string): User | null => {
+      if (user) return user;
+      showToast(`Sign in with Google to ${actionLabel}`);
+      return null;
+    },
+    [user, showToast]
+  );
+
   const handleResetHome = () => {
     setActiveTab('discover');
     setSavedBoardsOpen(false);
     setCreatePinOpen(false);
+    setCreateBoardOpen(false);
+    setEditingBoard(null);
     setScrapbookOpen(false);
     setSelectedPinId(null);
     setActiveCategory('All');
@@ -255,31 +347,71 @@ export default function App() {
     showToast(`Switched vibe to ${label}`);
   };
 
+  const handleOpenCreateBoard = () => {
+    if (!requireSignedIn('create a board')) return;
+    setEditingBoard(null);
+    setCreateBoardOpen(true);
+  };
+
+  const handleOpenEditBoard = (board: Board) => {
+    if (!requireSignedIn('edit a board')) return;
+    setEditingBoard(board);
+    setCreateBoardOpen(true);
+  };
+
+  const handleOpenCreatePin = () => {
+    if (!requireSignedIn('create a pin')) return;
+    setCreatePinOpen(true);
+  };
+
   const handleOpenPin = (pin: Pin, origin: BurstOrigin) => {
     effectsRef.current?.triggerHeartBurst(origin);
     setSelectedPinId(pin.id);
   };
 
-  const handleQuickSave = (pin: Pin, origin: BurstOrigin) => {
-    const targetBoardId = activeBoardId ?? boards[0]?.id ?? DEFAULT_BOARDS[0].id;
-    const result = quickToggleSave(pins, pin.id, targetBoardId);
-    setPins(result.pins);
+  const handleQuickSave = async (pin: Pin, origin: BurstOrigin) => {
+    if (!requireSignedIn('save pins')) return;
 
-    if (result.savedNow) {
-      effectsRef.current?.triggerSaveHearts(origin);
-      const boardName = boards.find((b) => b.id === targetBoardId)?.name ?? 'your board';
-      showToast(`Saved "${pin.title}" to ${boardName}`);
-    } else {
-      showToast(`Removed "${pin.title}" from saved boards`);
+    const targetBoard =
+      userBoards.find((b) => b.id === activeBoardId) ?? userBoards[0];
+
+    if (!targetBoard) {
+      showToast('Create a board first to save pins');
+      setEditingBoard(null);
+      setCreateBoardOpen(true);
+      return;
+    }
+
+    const alreadySaved = (targetBoard.savedPinIds ?? []).includes(pin.id);
+    try {
+      await togglePinInFirestoreBoard(targetBoard.id, !alreadySaved, pin.id);
+      if (!alreadySaved) {
+        effectsRef.current?.triggerSaveHearts(origin);
+        showToast(`Saved "${pin.title}" to ${targetBoard.name}`);
+      } else {
+        showToast(`Removed "${pin.title}" from ${targetBoard.name}`);
+      }
+    } catch (err) {
+      showToast(getFriendlyFirestoreError(err, 'update your board'));
     }
   };
 
-  const handleTogglePinBoard = (pinId: string, boardId: string, origin: BurstOrigin) => {
-    const current = pins.find((p) => p.id === pinId);
-    const willAdd = current ? !current.boardIds.includes(boardId) : false;
-    setPins((prev) => togglePinInBoard(prev, pinId, boardId));
-    if (willAdd) {
-      effectsRef.current?.triggerSaveHearts(origin);
+  const handleTogglePinBoard = async (pinId: string, boardId: string, origin: BurstOrigin) => {
+    if (!requireSignedIn('save pins to boards')) return;
+    const board = userBoards.find((b) => b.id === boardId);
+    if (!board) return;
+
+    const willAdd = !(board.savedPinIds ?? []).includes(pinId);
+    try {
+      await togglePinInFirestoreBoard(boardId, willAdd, pinId);
+      if (willAdd) {
+        effectsRef.current?.triggerSaveHearts(origin);
+        showToast(`Saved to ${board.name}`);
+      } else {
+        showToast(`Removed from ${board.name}`);
+      }
+    } catch (err) {
+      showToast(getFriendlyFirestoreError(err, 'save to board'));
     }
   };
 
@@ -306,24 +438,28 @@ export default function App() {
     showToast(`Link copied for "${pin.title}"`);
   };
 
-  const handleDeletePin = (pin: Pin, rect: ShatterRect) => {
-    effectsRef.current?.triggerGlassShatter(rect);
-    const { pins: nextPins, removed, index } = removePinById(pins, pin.id);
-    if (removed) {
-      setPins(nextPins);
-      setLastDeleted({ pin: removed, index });
+  const handleDeletePin = async (pin: Pin, rect?: ShatterRect) => {
+    const currentUser = requireSignedIn('delete your pins');
+    if (!currentUser) return;
+    if (!canDeletePin(pin, currentUser.uid)) {
+      showToast('You can only delete pins you created');
+      return;
+    }
+
+    if (rect) {
+      effectsRef.current?.triggerGlassShatter(rect);
+    }
+
+    try {
+      await deleteFirestorePin(pin.id);
       if (selectedPinId === pin.id) setSelectedPinId(null);
-      showToast(`Shattered "${removed.title}"`, 'pin');
+      showToast(`Deleted "${pin.title}"`);
+    } catch (err) {
+      showToast(getFriendlyFirestoreError(err, 'delete that pin'));
     }
   };
 
   const handleUndoAction = () => {
-    if (toast?.undoKind === 'pin' && lastDeleted) {
-      setPins((prev) => restorePinAtIndex(prev, lastDeleted.pin, lastDeleted.index));
-      showToast(`Restored "${lastDeleted.pin.title}"`);
-      setLastDeleted(null);
-      return;
-    }
     if (toast?.undoKind === 'canvas' && lastClearedCanvas) {
       setCanvasItems(lastClearedCanvas);
       showToast('Restored your Canvas Studio collage');
@@ -342,47 +478,81 @@ export default function App() {
   };
 
   const handleAddComment = (pinId: string, text: string) => {
-    const result = addCommentToPin(pins, pinId, text);
+    if (!user) {
+      showToast('Sign in with Google to leave a note');
+      return { error: 'Please sign in first.' };
+    }
+    const authorName = user.displayName?.trim() || user.email?.split('@')[0] || 'You';
+    const result = addCommentToPin(pins, pinId, text, authorName);
     if (!result.error) {
-      setPins(result.pins);
+      const updated = result.pins.find((p) => p.id === pinId);
+      if (updated) {
+        setLocalCommentsByPinId((prev) => ({ ...prev, [pinId]: updated.comments }));
+      }
     }
     return { error: result.error };
   };
 
-  const handleCreateBoard = (board: Board) => {
-    setBoards((prev) => [...prev, board]);
-    showToast(`Created board "${board.name}"`);
+  const handleSubmitBoard = async (
+    draft: SanitizedBoardDraft,
+    editingBoardId?: string | null
+  ): Promise<{ error: string | null }> => {
+    const currentUser = requireSignedIn('save a board');
+    if (!currentUser) return { error: 'Please sign in with Google first.' };
+
+    try {
+      if (editingBoardId) {
+        await updateFirestoreBoard(editingBoardId, draft);
+        showToast(`Updated "${draft.title}"`);
+      } else {
+        await createFirestoreBoard(currentUser, draft);
+        showToast(`Created board "${draft.title}"`);
+      }
+      setEditingBoard(null);
+      return { error: null };
+    } catch (err) {
+      const msg = getFriendlyFirestoreError(
+        err,
+        editingBoardId ? 'update that board' : 'create that board'
+      );
+      return { error: msg };
+    }
   };
 
-  const handleCreatePin = (pin: Pin) => {
-    setPins((prev) => [pin, ...prev]);
-    effectsRef.current?.triggerHeartBurst({
-      x: Math.round(window.innerWidth / 2),
-      y: Math.round(window.innerHeight * 0.42),
-    });
-    showToast(`Added "${pin.title}" to Serein`);
+  const handleCreatePin = async (
+    draft: SanitizedPinDraft
+  ): Promise<{ error: string | null }> => {
+    const currentUser = requireSignedIn('create a pin');
+    if (!currentUser) return { error: 'Please sign in with Google first.' };
+
+    try {
+      const newPinId = await createFirestorePin(currentUser, draft);
+      if (draft.boardId) {
+        await togglePinInFirestoreBoard(draft.boardId, true, newPinId);
+      }
+      effectsRef.current?.triggerHeartBurst({
+        x: Math.round(window.innerWidth / 2),
+        y: Math.round(window.innerHeight * 0.42),
+      });
+      showToast(`Published "${draft.title}" to Serein`);
+      return { error: null };
+    } catch (err) {
+      return { error: getFriendlyFirestoreError(err, 'publish that pin') };
+    }
   };
 
-  const handleDeleteBoard = (boardId: string) => {
-    const target = boards.find((b) => b.id === boardId);
-    if (!target || target.isDefault) return;
-    setBoards((prev) => prev.filter((b) => b.id !== boardId));
-    setPins((prev) =>
-      prev.map((p) => ({
-        ...p,
-        boardIds: p.boardIds.filter((id) => id !== boardId),
-      }))
-    );
-    if (activeBoardId === boardId) setActiveBoardId(null);
-    showToast(`Removed board "${target.name}"`);
-  };
+  const handleDeleteBoard = async (boardId: string) => {
+    if (!requireSignedIn('delete a board')) return;
+    const target = userBoards.find((b) => b.id === boardId);
+    if (!target) return;
 
-  const handleRestoreAllSeedPins = () => {
-    setPins(SEED_PINS);
-    setBoards(DEFAULT_BOARDS);
-    setCanvasItems(seedInitialCanvasItems(SEED_PINS));
-    handleResetHome();
-    showToast('Restored the full Serein gallery');
+    try {
+      await deleteFirestoreBoard(boardId);
+      if (activeBoardId === boardId) setActiveBoardId(null);
+      showToast(`Removed board "${target.name}"`);
+    } catch (err) {
+      showToast(getFriendlyFirestoreError(err, 'delete that board'));
+    }
   };
 
   const currentVibeBg = VIBE_THEMES.find((v) => v.id === vibe)?.bg ?? '#FFF2F6';
@@ -421,7 +591,7 @@ export default function App() {
           onSearchChange={setSearchQuery}
           searchInputRef={desktopSearchRef}
           totalSavedCount={totalSavedCount}
-          boardCount={boards.length}
+          boardCount={userBoards.length}
           photoTrailEnabled={photoTrailEnabled}
           onTogglePhotoTrail={() => {
             setPhotoTrailEnabled((prev) => {
@@ -430,9 +600,15 @@ export default function App() {
               return next;
             });
           }}
-          onOpenCreateBoard={() => setCreateBoardOpen(true)}
+          onOpenCreateBoard={handleOpenCreateBoard}
           onOpenSavedBoards={() => setSavedBoardsOpen(true)}
+          onOpenCreatePin={handleOpenCreatePin}
           onResetHome={handleResetHome}
+          user={user}
+          authLoading={authLoading}
+          signingIn={signingIn}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
         />
 
         <main className="flex-1 pb-36">
@@ -481,10 +657,13 @@ export default function App() {
 
               {/* Saved Boards mini visual switcher */}
               <BoardsStrip
-                boards={boards}
+                isSignedIn={Boolean(user)}
+                boards={userBoards}
                 pins={pins}
                 activeBoardId={activeBoardId}
                 onSelectBoard={setActiveBoardId}
+                onSignIn={handleSignIn}
+                onCreateBoard={handleOpenCreateBoard}
               />
 
               {/* Quick Category Pills Bar */}
@@ -563,32 +742,22 @@ export default function App() {
                   <div className="glass-panel mx-auto my-10 flex max-w-md flex-col items-center rounded-[30px] px-8 py-12 text-center">
                     <SparkleStar className="h-7 w-7 text-[#d794b5]" />
                     <h2 className="font-display mt-3 text-xl font-semibold text-[#3d2130]">
-                      {pins.length === 0 ? 'Every glass card floated away' : 'No matching daydreams yet'}
+                      No matching daydreams yet
                     </h2>
                     <p className="mt-2 text-sm text-[#7c5367]">
-                      {pins.length === 0
-                        ? 'Bring back the curated collection to continue pinning.'
+                      {activeBoard
+                        ? 'Save pins from the gallery to fill this board.'
                         : 'Try another aesthetic keyword or clear your filters to explore all pins.'}
                     </p>
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                      {pins.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={handleRestoreAllSeedPins}
-                          className="liquid-btn inline-flex items-center gap-1.5 rounded-full bg-[#c85c82] px-5 py-2.5 text-sm font-medium text-white shadow-sm"
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          Restore Gallery
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleResetHome}
-                          className="liquid-btn rounded-full bg-[#c85c82] px-5 py-2.5 text-sm font-medium text-white shadow-sm"
-                        >
-                          Show All Pins
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={handleResetHome}
+                        className="liquid-btn inline-flex items-center gap-1.5 rounded-full bg-[#c85c82] px-5 py-2.5 text-sm font-medium text-white shadow-sm"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        Show All Pins
+                      </button>
                     </div>
                   </div>
                 ) : (
@@ -597,6 +766,7 @@ export default function App() {
                       <PinCard
                         key={pin.id}
                         pin={pin}
+                        canDelete={canDeletePin(pin, user?.uid)}
                         onOpen={handleOpenPin}
                         onQuickSave={handleQuickSave}
                         onShare={handleSharePin}
@@ -627,17 +797,10 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setCreatePinOpen(true)}
+                onClick={handleOpenCreatePin}
                 className="hover:text-[#ab4369] hover:underline underline-offset-4"
               >
                 + New Pin
-              </button>
-              <button
-                type="button"
-                onClick={handleRestoreAllSeedPins}
-                className="hover:text-[#ab4369] hover:underline underline-offset-4"
-              >
-                Restore default gallery
               </button>
             </div>
           </div>
@@ -680,28 +843,37 @@ export default function App() {
       <PinDetailModal
         pin={selectedPin}
         allPins={pins}
-        boards={boards}
+        boards={userBoards}
+        isSignedIn={Boolean(user)}
+        canDelete={selectedPin ? canDeletePin(selectedPin, user?.uid) : false}
         highlightPaletteSignal={highlightPaletteSignal}
         onClose={() => setSelectedPinId(null)}
+        onSignIn={handleSignIn}
+        onOpenCreateBoard={handleOpenCreateBoard}
         onToggleBoard={handleTogglePinBoard}
         onAddComment={handleAddComment}
         onShare={handleSharePin}
+        onDelete={(pin) => handleDeletePin(pin)}
         onCopyHex={handleCopyHex}
         onSelectRelated={(nextPin) => setSelectedPinId(nextPin.id)}
       />
 
-      {/* Create Board Modal */}
+      {/* Create / Edit Board Modal */}
       <CreateBoardModal
         open={createBoardOpen}
-        existingBoards={boards}
-        onClose={() => setCreateBoardOpen(false)}
-        onCreate={handleCreateBoard}
+        existingBoards={userBoards}
+        editingBoard={editingBoard}
+        onClose={() => {
+          setCreateBoardOpen(false);
+          setEditingBoard(null);
+        }}
+        onSubmit={handleSubmitBoard}
       />
 
       {/* Create New Pin Modal */}
       <CreatePinModal
         open={createPinOpen}
-        boards={boards}
+        boards={userBoards}
         onClose={() => setCreatePinOpen(false)}
         onCreate={handleCreatePin}
       />
@@ -709,16 +881,19 @@ export default function App() {
       {/* Saved Boards Manager Modal */}
       <SavedBoardsModal
         open={savedBoardsOpen}
-        boards={boards}
+        isSignedIn={Boolean(user)}
+        boards={userBoards}
         pins={pins}
         activeBoardId={activeBoardId}
         onClose={() => setSavedBoardsOpen(false)}
+        onSignIn={handleSignIn}
         onSelectBoard={(id) => {
           setActiveBoardId(id);
           setActiveTab('discover');
         }}
+        onEditBoard={handleOpenEditBoard}
         onDeleteBoard={handleDeleteBoard}
-        onOpenCreate={() => setCreateBoardOpen(true)}
+        onOpenCreate={handleOpenCreateBoard}
       />
 
       {/* Floating toast notification (positioned above bottom dock) */}
@@ -730,7 +905,7 @@ export default function App() {
         >
           <SparkleStar className="h-3.5 w-3.5 shrink-0 text-[#d486ab]" />
           <span className="truncate">{toast.message}</span>
-          {toast.undoKind && (lastDeleted || lastClearedCanvas) && (
+          {toast.undoKind && lastClearedCanvas && (
             <LiquidButton
               type="button"
               subtle

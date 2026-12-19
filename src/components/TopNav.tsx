@@ -1,6 +1,8 @@
 import type { RefObject } from 'react';
+import type { User } from 'firebase/auth';
 import { Camera, Heart, LayoutDashboard, Plus, Search, Sparkles, X } from 'lucide-react';
 import type { AppTab } from '../types/moodboard';
+import { AuthButton } from './AuthButton';
 import { BowMark, SparkleStar } from './Icons';
 import { LiquidButton } from './LiquidButton';
 
@@ -16,7 +18,13 @@ interface TopNavProps {
   onTogglePhotoTrail: () => void;
   onOpenCreateBoard: () => void;
   onOpenSavedBoards: () => void;
+  onOpenCreatePin: () => void;
   onResetHome: () => void;
+  user: User | null;
+  authLoading: boolean;
+  signingIn: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
 }
 
 export function TopNav({
@@ -31,13 +39,19 @@ export function TopNav({
   onTogglePhotoTrail,
   onOpenCreateBoard,
   onOpenSavedBoards,
+  onOpenCreatePin,
   onResetHome,
+  user,
+  authLoading,
+  signingIn,
+  onSignIn,
+  onSignOut,
 }: TopNavProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-white/80 bg-[#fffaf8]/78 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
         {/* Brand mark + view tabs */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
           <button
             type="button"
             onClick={onResetHome}
@@ -48,7 +62,7 @@ export function TopNav({
               <BowMark className="h-4 w-5 transition-transform duration-300 group-hover:scale-110 sm:h-5 sm:w-6" />
               <SparkleStar className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 text-[#d98eb2] sm:h-3 sm:w-3" />
             </span>
-            <span className="pearlescent-text font-display whitespace-nowrap text-[20px] font-semibold tracking-tight sm:text-[26px]">
+            <span className="pearlescent-text font-display whitespace-nowrap text-[19px] font-semibold tracking-tight sm:text-[25px]">
               Serein
             </span>
           </button>
@@ -127,7 +141,7 @@ export function TopNav({
             aria-pressed={photoTrailEnabled}
             aria-label={`Photo Trail: ${photoTrailEnabled ? 'ON' : 'OFF'}`}
             title="Toggle floating Polaroid photo cursor trail"
-            className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:inline-flex ${
+            className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 xl:inline-flex ${
               photoTrailEnabled
                 ? 'border-[#e4a9c2] bg-[#fff0f6]/88 text-[#8a2e55]'
                 : 'border-white/95 bg-white/72 text-[#7f566b] hover:bg-white/92'
@@ -141,7 +155,7 @@ export function TopNav({
             type="button"
             onClick={onOpenCreateBoard}
             aria-label="Create Board"
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#e7b4c8]/75 bg-white/78 px-2.5 py-1.5 text-xs font-medium text-[#5c2c42] shadow-sm hover:border-[#d88fad] hover:bg-[#fff0f6]/92 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
+            className="hidden items-center gap-1 whitespace-nowrap rounded-full border border-[#e7b4c8]/75 bg-white/78 px-2.5 py-1.5 text-xs font-medium text-[#5c2c42] shadow-sm hover:border-[#d88fad] hover:bg-[#fff0f6]/92 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:inline-flex sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px]"
           >
             <Plus className="h-3.5 w-3.5 text-[#c85c82] sm:h-4 sm:w-4" aria-hidden="true" />
             <span className="hidden md:inline">Create Board</span>
@@ -152,14 +166,23 @@ export function TopNav({
             type="button"
             onClick={onOpenSavedBoards}
             aria-label={`Saved Boards (${boardCount} boards, ${totalSavedCount} saved pins)`}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d99ab5]/60 px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_6px_18px_-6px_rgba(200,92,130,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(200,92,130,0.65)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d99ab5]/60 px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_6px_18px_-6px_rgba(200,92,130,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(200,92,130,0.65)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px]"
             style={{ background: 'var(--vibe-gradient)' }}
           >
             <Heart className="h-3.5 w-3.5 fill-white/90 text-white" aria-hidden="true" />
-            <span className="hidden md:inline">Saved Boards</span>
-            <span className="md:hidden">Saved</span>
+            <span className="hidden md:inline">Saved</span>
             <span className="tabular-nums opacity-95">({totalSavedCount})</span>
           </LiquidButton>
+
+          <AuthButton
+            user={user}
+            authLoading={authLoading}
+            signingIn={signingIn}
+            onSignIn={onSignIn}
+            onSignOut={onSignOut}
+            onOpenMyBoards={onOpenSavedBoards}
+            onOpenCreatePin={onOpenCreatePin}
+          />
         </div>
       </div>
 

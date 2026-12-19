@@ -36,6 +36,7 @@ export interface PinCreator {
   handle: string;
   initials: string;
   avatarGradient: string;
+  avatarUrl?: string;
 }
 
 export interface Pin {
@@ -55,6 +56,9 @@ export interface Pin {
   boardIds: string[];
   comments: PinComment[];
   palette: string[];
+  ownerId?: string;
+  isSeed?: boolean;
+  createdAtMs?: number;
 }
 
 export interface Board {
@@ -65,6 +69,11 @@ export interface Board {
   themeGradient: string;
   isDefault: boolean;
   createdAt: string;
+  ownerId?: string;
+  ownerName?: string;
+  isPublic?: boolean;
+  savedPinIds?: string[];
+  updatedAtMs?: number;
 }
 
 export interface BurstOrigin {
