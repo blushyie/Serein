@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Heart, Send, Share2, X } from 'lucide-react';
 import type { Board, BurstOrigin, Pin } from '../types/moodboard';
 import { getRelatedPins, isPinInBoard, isPinSaved } from '../utils/moodboardLogic';
+import { extractPaletteFromImage } from '../utils/paletteExtractor';
 import { EditorialMiniThumb, EditorialPinArt } from './EditorialPinArt';
 import { SparkleStar } from './Icons';
+import { LiquidButton } from './LiquidButton';
 
 interface PinDetailModalProps {
   pin: Pin | null;
   allPins: Pin[];
   boards: Board[];
+  highlightPaletteSignal?: number;
   onClose: () => void;
   onToggleBoard: (pinId: string, boardId: string, origin: BurstOrigin) => void;
   onAddComment: (pinId: string, text: string) => { error: string | null };
@@ -21,6 +24,7 @@ export function PinDetailModal({
   pin,
   allPins,
   boards,
+  highlightPaletteSignal = 0,
   onClose,
   onToggleBoard,
   onAddComment,
@@ -28,11 +32,15 @@ export function PinDetailModal({
   onCopyHex,
   onSelectRelated,
 }: PinDetailModalProps) {
+  const paletteBarRef = useRef<HTMLDivElement | null>(null);
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  const [livePalette, setLivePalette] = useState<string[] | null>(null);
+  const [hoveredSwatch, setHoveredSwatch] = useState<string | null>(null);
+  const [paletteHighlighted, setPaletteHighlighted] = useState(false);
 
   useEffect(() => {
     setCommentText('');
@@ -40,7 +48,35 @@ export function PinDetailModal({
     setBoardMenuOpen(false);
     setImgFailed(false);
     setCopiedHex(null);
+    setHoveredSwatch(null);
+    setLivePalette(null);
   }, [pin?.id]);
+
+  // Live 6-color extraction whenever the open pin or its photo changes
+  useEffect(() => {
+    if (!pin || pin.mediaType !== 'image' || !pin.imageSrc) {
+      setLivePalette(null);
+      return;
+    }
+    let cancelled = false;
+    extractPaletteFromImage(pin.imageSrc, 6).then((colors) => {
+      if (!cancelled && colors && colors.length > 0) {
+        setLivePalette(colors);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pin?.id, pin?.mediaType, pin?.imageSrc]);
+
+  // Respond when the dock's Palettes button triggers a highlight/scroll
+  useEffect(() => {
+    if (!pin || highlightPaletteSignal === 0) return;
+    setPaletteHighlighted(true);
+    paletteBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = window.setTimeout(() => setPaletteHighlighted(false), 1900);
+    return () => window.clearTimeout(timer);
+  }, [highlightPaletteSignal, pin]);
 
   useEffect(() => {
     if (!pin) return;
@@ -59,6 +95,16 @@ export function PinDetailModal({
 
   const saved = isPinSaved(pin);
   const related = getRelatedPins(allPins, pin, 4);
+  const extractedSwatches = (livePalette && livePalette.length > 0 ? livePalette : pin.palette).slice(0, 6);
+
+  const handleSwatchCopy = (hex: string) => {
+    const upper = hex.toUpperCase();
+    setCopiedHex(upper);
+    onCopyHex(upper);
+    window.setTimeout(() => {
+      setCopiedHex((prev) => (prev === upper ? null : prev));
+    }, 2200);
+  };
 
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,35 +142,104 @@ export function PinDetailModal({
         className="animate-bubble-morph glass-panel-strong relative my-auto grid max-h-[92vh] w-full max-w-4xl grid-cols-1 overflow-hidden md:grid-cols-12"
       >
         {/* Close button */}
-        <button
+        <LiquidButton
           type="button"
           onClick={onClose}
           aria-label="Close pin details"
-          className="liquid-btn absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white bg-white/90 text-[#4a2638] shadow-md hover:bg-[#ffe8f0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
+          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white bg-white/88 text-[#4a2638] shadow-md hover:bg-[#ffe8f0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
         >
           <X className="h-4 w-4" />
-        </button>
+        </LiquidButton>
 
-        {/* Left: High-res image or editorial art */}
+        {/* Left: High-res image or editorial art + Live Color Palette Swatch Bar */}
         <div
-          className="relative flex max-h-[46vh] items-center justify-center overflow-hidden md:col-span-6 md:max-h-[86vh]"
+          className="relative flex flex-col justify-between overflow-hidden md:col-span-6 md:max-h-[86vh]"
           style={{ background: pin.accentGradient }}
         >
-          {pin.mediaType === 'image' && pin.imageSrc && !imgFailed ? (
-            <img
-              src={pin.imageSrc}
-              alt={pin.imageAlt || pin.title}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover"
-            />
-          ) : pin.mediaType === 'editorial' && pin.editorialVariant ? (
-            <div className="h-full min-h-[340px] w-full">
-              <EditorialPinArt variant={pin.editorialVariant} />
-            </div>
-          ) : (
-            <div className="p-10 text-center">
-              <p className="font-display text-2xl text-[#4a2638]">{pin.title}</p>
+          <div className="relative flex min-h-[240px] max-h-[38vh] flex-1 items-center justify-center overflow-hidden md:max-h-none">
+            {pin.mediaType === 'image' && pin.imageSrc && !imgFailed ? (
+              <img
+                src={pin.imageSrc}
+                alt={pin.imageAlt || pin.title}
+                crossOrigin="anonymous"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : pin.mediaType === 'editorial' && pin.editorialVariant ? (
+              <div className="h-full min-h-[300px] w-full">
+                <EditorialPinArt variant={pin.editorialVariant} />
+              </div>
+            ) : (
+              <div className="p-10 text-center">
+                <p className="font-display text-2xl text-[#4a2638]">{pin.title}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Live Color Palette Extractor & Rounded Swatch Bar directly under the main image */}
+          {extractedSwatches.length > 0 && (
+            <div
+              ref={paletteBarRef}
+              data-testid="live-palette-bar"
+              className={`shrink-0 border-t border-white/85 bg-[#fffdf9]/86 px-3.5 py-2.5 backdrop-blur-md transition-shadow ${
+                paletteHighlighted ? 'animate-palette-highlight ring-2 ring-[#d86e96]/70' : ''
+              }`}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#5a2f46]">
+                  <SparkleStar className="h-3 w-3 text-[#d58db0]" />
+                  <span>{livePalette ? 'Live Color Palette' : 'Pin Color Palette'}</span>
+                </span>
+                <span className="font-mono text-[10px] text-[#8f6076]">
+                  {copiedHex ? 'copied ✦' : hoveredSwatch ?? 'Hover or tap to copy'}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Extracted color palette swatches"
+                className="flex h-11 w-full gap-1.5 overflow-hidden rounded-full border border-white/95 bg-white/75 p-1 shadow-[inset_0_1px_3px_rgba(148,74,108,0.12)]"
+              >
+                {extractedSwatches.map((rawHex, idx) => {
+                  const hex = rawHex.toUpperCase();
+                  const isCopied = copiedHex === hex;
+                  const isHovered = hoveredSwatch === hex;
+                  // Contrast check for hex label overlay
+                  const r = parseInt(hex.slice(1, 3), 16) || 200;
+                  const g = parseInt(hex.slice(3, 5), 16) || 200;
+                  const b = parseInt(hex.slice(5, 7), 16) || 200;
+                  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                  const textTone = luminance > 0.62 ? 'text-[#3d2130]' : 'text-white';
+
+                  return (
+                    <button
+                      key={`${hex}-${idx}`}
+                      type="button"
+                      data-testid="palette-swatch"
+                      onClick={() => handleSwatchCopy(hex)}
+                      onMouseEnter={() => setHoveredSwatch(hex)}
+                      onMouseLeave={() => setHoveredSwatch(null)}
+                      onFocus={() => setHoveredSwatch(hex)}
+                      onBlur={() => setHoveredSwatch(null)}
+                      aria-label={`Copy swatch ${hex}`}
+                      title={`Copy ${hex}`}
+                      className={`relative flex h-full cursor-pointer items-center justify-center overflow-hidden rounded-full border border-white/80 shadow-xs transition-[flex-grow,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] ${
+                        isHovered || isCopied ? 'flex-[2.6]' : 'flex-1'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    >
+                      <span
+                        className={`whitespace-nowrap px-1.5 font-mono text-[10px] font-semibold tracking-tight transition-opacity duration-200 ${textTone} ${
+                          isHovered || isCopied ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      >
+                        {isCopied ? 'copied ✦' : hex}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -134,11 +249,11 @@ export function PinDetailModal({
           {/* Action header */}
           <div className="flex flex-wrap items-center gap-2 pr-10">
             <div className="relative">
-              <button
+              <LiquidButton
                 type="button"
                 onClick={() => setBoardMenuOpen((prev) => !prev)}
                 aria-expanded={boardMenuOpen}
-                className={`liquid-squish inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] ${
                   saved
                     ? 'bg-[#c85c82] text-white'
                     : 'bg-gradient-to-r from-[#df6e9b] to-[#c879b4] text-white'
@@ -149,7 +264,7 @@ export function PinDetailModal({
                   {saved ? `Saved (${pin.boardIds.length})` : 'Save to Board'}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 opacity-90" aria-hidden="true" />
-              </button>
+              </LiquidButton>
 
               {boardMenuOpen && (
                 <div
@@ -197,14 +312,14 @@ export function PinDetailModal({
               )}
             </div>
 
-            <button
+            <LiquidButton
               type="button"
               onClick={() => onShare(pin)}
-              className="liquid-btn inline-flex items-center gap-1.5 rounded-full border border-[#e7bfd0] bg-white/85 px-3.5 py-2 text-sm font-medium text-[#542c3f] hover:bg-[#f7eeff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e7bfd0] bg-white/80 px-3.5 py-2 text-sm font-medium text-[#542c3f] hover:bg-[#f7eeff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Share</span>
-            </button>
+            </LiquidButton>
           </div>
 
           {/* Title & Description */}
@@ -350,13 +465,13 @@ export function PinDetailModal({
                   aria-label="Add a comment"
                   className="flex-1 rounded-full border border-[#e7c4d3] bg-white/88 px-4 py-2 text-sm text-[#3d2130] placeholder:text-[#a2798c] focus:border-[#d384a6] focus:outline-none focus:ring-2 focus:ring-[#ffe4ed]"
                 />
-                <button
+                <LiquidButton
                   type="submit"
                   aria-label="Post comment"
-                  className="liquid-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#c85c82] text-white shadow-sm hover:bg-[#b24b70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#c85c82] text-white shadow-sm hover:bg-[#b24b70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                </LiquidButton>
               </div>
               {commentError && (
                 <p role="alert" className="mt-1.5 pl-3 text-xs text-[#a52f59]">

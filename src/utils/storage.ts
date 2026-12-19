@@ -1,4 +1,5 @@
 import type { Board, CanvasItem, CanvasSurface, Pin, VibeTheme } from '../types/moodboard';
+import type { ScrapbookPolaroid } from './scrapbookLogic';
 import { DEFAULT_BOARDS, SEED_PINS } from '../data/seedData';
 
 const STORAGE_KEY_BOARDS = 'reverie_boards_v2';
@@ -6,6 +7,7 @@ const STORAGE_KEY_PINS = 'reverie_pins_v2';
 const STORAGE_KEY_VIBE = 'reverie_vibe_v1';
 const STORAGE_KEY_CANVAS = 'reverie_canvas_v1';
 const STORAGE_KEY_SURFACE = 'reverie_surface_v1';
+const STORAGE_KEY_SCRAPBOOK = 'reverie_scrapbook_v1';
 
 function isValidBoard(value: unknown): value is Board {
   if (!value || typeof value !== 'object') return false;
@@ -168,11 +170,50 @@ export function saveCanvasItems(items: CanvasItem[]): void {
   }
 }
 
+function isValidScrapbookItem(value: unknown): value is ScrapbookPolaroid {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.pinId === 'string' &&
+    typeof item.x === 'number' &&
+    typeof item.y === 'number' &&
+    typeof item.rotation === 'number' &&
+    typeof item.scale === 'number' &&
+    typeof item.zIndex === 'number' &&
+    typeof item.tapeId === 'string' &&
+    typeof item.tapeTilt === 'number'
+  );
+}
+
+export function loadScrapbookItems(): ScrapbookPolaroid[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_SCRAPBOOK);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(isValidScrapbookItem);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveScrapbookItems(items: ScrapbookPolaroid[]): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY_SCRAPBOOK, JSON.stringify(items));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function resetMoodboardStorage(): void {
   try {
     window.localStorage.removeItem(STORAGE_KEY_BOARDS);
     window.localStorage.removeItem(STORAGE_KEY_PINS);
     window.localStorage.removeItem(STORAGE_KEY_CANVAS);
+    window.localStorage.removeItem(STORAGE_KEY_SCRAPBOOK);
     window.localStorage.removeItem('reverie_boards_v1');
     window.localStorage.removeItem('reverie_pins_v1');
   } catch {

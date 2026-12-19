@@ -17,6 +17,7 @@ import {
 } from '../utils/studioLogic';
 import { EditorialMiniThumb, EditorialPinArt } from './EditorialPinArt';
 import { SparkleStar } from './Icons';
+import { LiquidButton } from './LiquidButton';
 import { STICKER_OPTIONS, StudioStickerSvg } from './StudioStickers';
 
 interface CanvasStudioProps {
@@ -233,24 +234,24 @@ export function CanvasStudio({
             </button>
           </div>
 
-          <button
+          <LiquidButton
             type="button"
             onClick={handleAutoArrange}
-            className="liquid-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.58)] sm:text-[13px]"
+            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.58)] sm:text-[13px]"
             style={{ background: 'var(--vibe-gradient)' }}
           >
             <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
             Auto-Arrange
-          </button>
+          </LiquidButton>
 
-          <button
+          <LiquidButton
             type="button"
             onClick={onClear}
-            className="liquid-btn inline-flex items-center gap-1.5 rounded-full border border-[#e7c5d3] bg-white/85 px-4 py-2 text-xs font-medium text-[#7b4059] shadow-xs hover:bg-[#fff0f6] sm:text-[13px]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#e7c5d3] bg-white/80 px-4 py-2 text-xs font-medium text-[#7b4059] shadow-xs hover:bg-[#fff0f6] sm:text-[13px]"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Clear
-          </button>
+          </LiquidButton>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { BOARD_GRADIENT_OPTIONS } from '../data/seedData';
 import type { Board } from '../types/moodboard';
 import { validateAndCreateBoard } from '../utils/moodboardLogic';
+import { LiquidButton } from './LiquidButton';
 
 const EMOJI_CHOICES = ['🌸', '🎀', '☕', '✨', '🩰', '🍓', '🦢', '💌'];
 
@@ -70,14 +71,14 @@ export function CreateBoardModal({
         onClick={(e) => e.stopPropagation()}
         className="animate-bubble-morph glass-panel-strong relative w-full max-w-md p-6 sm:p-7"
       >
-        <button
+        <LiquidButton
           type="button"
           onClick={onClose}
           aria-label="Close create board dialog"
-          className="liquid-btn absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white bg-white/85 text-[#542c3f] hover:bg-[#ffe8f0]"
+          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white bg-white/85 text-[#542c3f] hover:bg-[#ffe8f0]"
         >
           <X className="h-4 w-4" />
-        </button>
+        </LiquidButton>
 
         <h2 className="font-display text-2xl font-semibold text-[#3d2130]">Create a Board</h2>
         <p className="mt-1 text-sm text-[#7c5367]">
@@ -172,19 +173,19 @@ export function CreateBoardModal({
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
-            <button
+            <LiquidButton
               type="button"
               onClick={onClose}
-              className="liquid-btn rounded-full border border-[#e7c4d3] bg-white/80 px-4 py-2 text-sm font-medium text-[#5c3246] hover:bg-white"
+              className="rounded-full border border-[#e7c4d3] bg-white/80 px-4 py-2 text-sm font-medium text-[#5c3246] hover:bg-white"
             >
               Cancel
-            </button>
-            <button
+            </LiquidButton>
+            <LiquidButton
               type="submit"
-              className="liquid-btn rounded-full bg-gradient-to-r from-[#ea84aa] via-[#da95c7] to-[#e5a29c] px-5 py-2 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.6)]"
+              className="rounded-full bg-gradient-to-r from-[#df6e9b] via-[#c879b4] to-[#d9827b] px-5 py-2 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.6)]"
             >
               Create Board
-            </button>
+            </LiquidButton>
           </div>
         </form>
       </div>

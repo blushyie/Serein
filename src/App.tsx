@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { BoardsStrip } from './components/BoardsStrip';
 import { BottomDock, type DockActiveSlot } from './components/BottomDock';
@@ -6,13 +7,16 @@ import { CanvasStudio } from './components/CanvasStudio';
 import { CreateBoardModal } from './components/CreateBoardModal';
 import { CreatePinModal } from './components/CreatePinModal';
 import { DreamyBackground } from './components/DreamyBackground';
+import { DreamyScrapbookOverlay } from './components/DreamyScrapbookOverlay';
 import { SparkleStar } from './components/Icons';
+import { LiquidButton } from './components/LiquidButton';
 import { ParticleEffects, type EffectsOverlayHandle } from './components/ParticleEffects';
 import { PhotoTrailOverlay } from './components/PhotoTrailOverlay';
 import { PinCard } from './components/PinCard';
 import { PinDetailModal } from './components/PinDetailModal';
 import { PondRippleCanvas } from './components/PondRippleCanvas';
 import { SavedBoardsModal } from './components/SavedBoardsModal';
+import { SparkleTrailCanvas } from './components/SparkleTrailCanvas';
 import { TopNav } from './components/TopNav';
 import { DEFAULT_BOARDS, SEED_PINS } from './data/seedData';
 import {
@@ -35,17 +39,20 @@ import {
   restorePinAtIndex,
   togglePinInBoard,
 } from './utils/moodboardLogic';
+import type { ScrapbookPolaroid } from './utils/scrapbookLogic';
 import { nextVibeTheme, seedInitialCanvasItems, VIBE_THEMES } from './utils/studioLogic';
 import {
   loadBoards,
   loadCanvasItems,
   loadCanvasSurface,
   loadPins,
+  loadScrapbookItems,
   loadVibeTheme,
   saveBoards,
   saveCanvasItems,
   saveCanvasSurface,
   savePins,
+  saveScrapbookItems,
   saveVibeTheme,
 } from './utils/storage';
 
@@ -61,6 +68,8 @@ interface ToastState {
 
 export default function App() {
   const effectsRef = useRef<EffectsOverlayHandle | null>(null);
+  const desktopSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const vibePulseRef = useRef<number | null>(null);
 
@@ -78,6 +87,12 @@ export default function App() {
     return seedInitialCanvasItems(initialSavedPins);
   });
   const [lastClearedCanvas, setLastClearedCanvas] = useState<CanvasItem[] | null>(null);
+
+  const [scrapbookOpen, setScrapbookOpen] = useState(false);
+  const [scrapbookItems, setScrapbookItems] = useState<ScrapbookPolaroid[]>(() =>
+    loadScrapbookItems()
+  );
+  const [highlightPaletteSignal, setHighlightPaletteSignal] = useState(0);
 
   const [activeCategory, setActiveCategory] = useState<Category>('All');
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
@@ -110,6 +125,10 @@ export default function App() {
   useEffect(() => {
     saveCanvasItems(canvasItems);
   }, [canvasItems]);
+
+  useEffect(() => {
+    saveScrapbookItems(scrapbookItems);
+  }, [scrapbookItems]);
 
   useEffect(() => {
     return () => {
@@ -149,7 +168,11 @@ export default function App() {
   );
 
   const anyModalOpen =
-    Boolean(selectedPinId) || createBoardOpen || createPinOpen || savedBoardsOpen;
+    Boolean(selectedPinId) ||
+    createBoardOpen ||
+    createPinOpen ||
+    savedBoardsOpen ||
+    scrapbookOpen;
 
   const activeBoard = useMemo(
     () => boards.find((b) => b.id === activeBoardId) ?? null,
@@ -163,21 +186,62 @@ export default function App() {
 
   const totalSavedCount = savedPins.length;
 
-  const dockActiveSlot: DockActiveSlot = createPinOpen
-    ? 'create'
+  const dockActiveSlot: DockActiveSlot = scrapbookOpen
+    ? 'scrapbook'
     : savedBoardsOpen
-      ? 'boards'
-      : vibeFlash
-        ? 'vibe'
-        : 'home';
+      ? 'saved'
+      : selectedPinId
+        ? 'palettes'
+        : vibeFlash
+          ? 'home'
+          : 'home';
 
   const handleResetHome = () => {
     setActiveTab('discover');
     setSavedBoardsOpen(false);
     setCreatePinOpen(false);
+    setScrapbookOpen(false);
+    setSelectedPinId(null);
     setActiveCategory('All');
     setActiveBoardId(null);
     setSearchQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDockSearch = () => {
+    setScrapbookOpen(false);
+    setSavedBoardsOpen(false);
+    setSelectedPinId(null);
+    setActiveTab('discover');
+    window.setTimeout(() => {
+      const desktopEl = desktopSearchRef.current;
+      const mobileEl = mobileSearchRef.current;
+      if (desktopEl && desktopEl.offsetParent !== null) {
+        desktopEl.focus({ preventScroll: false });
+        desktopEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (mobileEl) {
+        mobileEl.focus({ preventScroll: false });
+        mobileEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 40);
+  };
+
+  const handleDockPalettes = () => {
+    setScrapbookOpen(false);
+    setSavedBoardsOpen(false);
+    if (!selectedPinId) {
+      const target = filteredPins[0] ?? pins[0];
+      if (!target) {
+        showToast('Add a pin to inspect its color palette');
+        return;
+      }
+      setSelectedPinId(target.id);
+      window.setTimeout(() => {
+        setHighlightPaletteSignal((n) => n + 1);
+      }, 220);
+      return;
+    }
+    setHighlightPaletteSignal((n) => n + 1);
   };
 
   const handleCycleVibe = () => {
@@ -226,7 +290,7 @@ export default function App() {
     } catch {
       // Clipboard may be restricted in sandboxed preview iframes
     }
-    showToast(`Copied ${hex} ✨`);
+    showToast(`copied ${hex} ✦`);
   };
 
   const handleSharePin = async (pin: Pin) => {
@@ -323,6 +387,7 @@ export default function App() {
   const currentVibeBg = VIBE_THEMES.find((v) => v.id === vibe)?.bg ?? '#FFF2F6';
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       data-vibe={vibe}
       className="relative min-h-screen transition-colors duration-500"
@@ -341,6 +406,9 @@ export default function App() {
         paused={anyModalOpen || activeTab === 'studio'}
       />
 
+      {/* Pastel glyph Sparkle Trail Canvas (✦ ✧ ✨ 🌸, pointer-events-none, touchmove-ready) */}
+      <SparkleTrailCanvas />
+
       {/* Full-viewport pure CSS particle layer for glass-shatter & heart bursts (idle = unmounted) */}
       <ParticleEffects ref={effectsRef} />
 
@@ -350,6 +418,7 @@ export default function App() {
           onTabChange={setActiveTab}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          searchInputRef={desktopSearchRef}
           totalSavedCount={totalSavedCount}
           boardCount={boards.length}
           photoTrailEnabled={photoTrailEnabled}
@@ -365,7 +434,7 @@ export default function App() {
           onResetHome={handleResetHome}
         />
 
-        <main className="flex-1 pb-28">
+        <main className="flex-1 pb-36">
           {activeTab === 'studio' ? (
             <CanvasStudio
               items={canvasItems}
@@ -388,6 +457,7 @@ export default function App() {
                     aria-hidden="true"
                   />
                   <input
+                    ref={mobileSearchRef}
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -421,24 +491,24 @@ export default function App() {
                 aria-label="Aesthetic categories"
                 className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6 lg:px-8"
               >
-                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-2">
+                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-2 pt-1">
                   {CATEGORIES.map((category) => {
                     const isActive = activeCategory === category;
                     return (
-                      <button
+                      <LiquidButton
                         key={category}
                         type="button"
                         onClick={() => setActiveCategory(category)}
                         aria-pressed={isActive}
-                        className={`liquid-squish whitespace-nowrap shrink-0 rounded-full px-4 py-2 text-xs font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/70 sm:text-[13px] ${
+                        className={`whitespace-nowrap shrink-0 rounded-full px-4 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/70 sm:text-[13px] ${
                           isActive
                             ? 'border border-[#d88fad] text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.58)]'
-                            : 'border border-white/90 bg-white/72 text-[#5c3246] shadow-[0_4px_12px_-6px_rgba(176,98,130,0.18)] hover:border-[#e7b5c9] hover:bg-white/95'
+                            : 'border border-white/90 bg-white/68 text-[#5c3246] shadow-[0_4px_12px_-6px_rgba(176,98,130,0.18)] hover:border-[#e7b5c9] hover:bg-white/92'
                         }`}
                         style={isActive ? { background: 'var(--vibe-gradient)' } : undefined}
                       >
                         {category}
-                      </button>
+                      </LiquidButton>
                     );
                   })}
                 </div>
@@ -539,46 +609,75 @@ export default function App() {
           )}
         </main>
 
-        {/* Quiet poetic footer */}
-        <footer className="mt-auto border-t border-white/75 bg-white/35 pb-20 backdrop-blur-sm sm:pb-24">
+        {/* Quiet poetic footer with extra space so bottom dock never overlaps */}
+        <footer className="mt-auto border-t border-white/75 bg-white/35 pb-28 backdrop-blur-sm sm:pb-32">
           <div className="lace-divider opacity-60" aria-hidden="true" />
           <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-6 py-5 text-xs text-[#8d6478] sm:flex-row">
             <p className="font-display text-sm italic text-[#6e4156]">
               Serein — Curated in soft pastel light
             </p>
-            <button
-              type="button"
-              onClick={handleRestoreAllSeedPins}
-              className="hover:text-[#ab4369] hover:underline underline-offset-4"
-            >
-              Restore default gallery
-            </button>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={handleCycleVibe}
+                className="hover:text-[#ab4369] hover:underline underline-offset-4"
+              >
+                Vibe: {VIBE_THEMES.find((v) => v.id === vibe)?.label ?? 'Blush Rose'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatePinOpen(true)}
+                className="hover:text-[#ab4369] hover:underline underline-offset-4"
+              >
+                + New Pin
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreAllSeedPins}
+                className="hover:text-[#ab4369] hover:underline underline-offset-4"
+              >
+                Restore default gallery
+              </button>
+            </div>
           </div>
         </footer>
       </div>
 
-      {/* Floating frosted-glass bottom navigation dock */}
+      {/* Floating frosted-glass macOS-style bottom dock (5 round magnifying icons) */}
       <BottomDock
         activeSlot={dockActiveSlot}
-        vibe={vibe}
         savedCount={totalSavedCount}
         onHome={handleResetHome}
-        onBoards={() => {
-          setCreatePinOpen(false);
+        onSearch={handleDockSearch}
+        onSaved={() => {
+          setScrapbookOpen(false);
           setSavedBoardsOpen(true);
         }}
-        onCreatePin={() => {
+        onScrapbook={() => {
           setSavedBoardsOpen(false);
-          setCreatePinOpen(true);
+          setSelectedPinId(null);
+          setScrapbookOpen(true);
         }}
-        onCycleVibe={handleCycleVibe}
+        onPalettes={handleDockPalettes}
       />
 
-      {/* Liquid Bubble-Morph Pin Detail Modal */}
+      {/* Dreamy Scrapbook full-screen frosted overlay */}
+      <DreamyScrapbookOverlay
+        open={scrapbookOpen}
+        savedPins={savedPins}
+        allPins={pins}
+        items={scrapbookItems}
+        onItemsChange={setScrapbookItems}
+        onClose={() => setScrapbookOpen(false)}
+        onNotify={(msg) => showToast(msg)}
+      />
+
+      {/* Liquid Bubble-Morph Pin Detail Modal with Live Color Palette Extractor */}
       <PinDetailModal
         pin={selectedPin}
         allPins={pins}
         boards={boards}
+        highlightPaletteSignal={highlightPaletteSignal}
         onClose={() => setSelectedPinId(null)}
         onToggleBoard={handleTogglePinBoard}
         onAddComment={handleAddComment}
@@ -623,22 +722,24 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-toast-in glass-panel-strong fixed bottom-24 left-1/2 z-50 flex max-w-[92vw] items-center gap-3 rounded-full px-5 py-2.5 text-sm text-[#3d2130]"
+          className="animate-toast-in glass-panel-strong fixed bottom-28 left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-full px-5 py-2.5 text-sm text-[#3d2130]"
         >
           <SparkleStar className="h-3.5 w-3.5 shrink-0 text-[#d486ab]" />
           <span className="truncate">{toast.message}</span>
           {toast.undoKind && (lastDeleted || lastClearedCanvas) && (
-            <button
+            <LiquidButton
               type="button"
+              subtle
               onClick={handleUndoAction}
-              className="liquid-btn inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ffe4ed] px-3 py-1 text-xs font-medium text-[#9f345d] hover:bg-[#ffd2e2]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ffe4ed] px-3 py-1 text-xs font-medium text-[#9f345d] hover:bg-[#ffd2e2]"
             >
               <Undo2 className="h-3 w-3" />
               Undo
-            </button>
+            </LiquidButton>
           )}
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }

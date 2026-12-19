@@ -3,6 +3,7 @@ import { ImagePlus, X } from 'lucide-react';
 import { CATEGORIES, type Board, type Category, type Pin } from '../types/moodboard';
 import { validateAndCreatePin } from '../utils/studioLogic';
 import { SparkleStar } from './Icons';
+import { LiquidButton } from './LiquidButton';
 import coquettePastryImg from '../assets/images/pin_coquette_pastry_1797690157936.jpg';
 import fairycoreGardenImg from '../assets/images/pin_fairycore_garden_1797690157989.jpg';
 import pastelCafeImg from '../assets/images/pin_pastel_cafe_1797690158563.jpg';
@@ -105,14 +106,14 @@ export function CreatePinModal({ open, boards, onClose, onCreate }: CreatePinMod
       }}
     >
       <div className="animate-bubble-morph relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[30px] border border-white/95 bg-[#fffdf9]/96 p-6 shadow-[0_28px_60px_-20px_rgba(146,66,102,0.34)] sm:p-7">
-        <button
+        <LiquidButton
           type="button"
           onClick={onClose}
           aria-label="Close create pin dialog"
-          className="liquid-btn absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white bg-[#fff0f6] text-[#6d3d54] hover:bg-[#ffe1ec]"
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white bg-[#fff0f6]/90 text-[#6d3d54] hover:bg-[#ffe1ec]"
         >
           <X className="h-4 w-4" />
-        </button>
+        </LiquidButton>
 
         <div className="flex items-center gap-2">
           <SparkleStar className="h-4 w-4 text-[#d58db0]" />
@@ -129,14 +130,15 @@ export function CreatePinModal({ open, boards, onClose, onCreate }: CreatePinMod
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-medium text-[#683b50]">Pin visual</span>
-              <button
+              <LiquidButton
                 type="button"
+                subtle
                 onClick={() => fileRef.current?.click()}
                 className="inline-flex items-center gap-1 rounded-full bg-[#fff0f6] px-3 py-1 text-[11px] font-medium text-[#9e3e66] hover:bg-[#ffe2ee]"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
                 Upload photo
-              </button>
+              </LiquidButton>
               <input
                 ref={fileRef}
                 type="file"
@@ -265,20 +267,20 @@ export function CreatePinModal({ open, boards, onClose, onCreate }: CreatePinMod
           )}
 
           <div className="flex items-center justify-end gap-2.5 pt-1">
-            <button
+            <LiquidButton
               type="button"
               onClick={onClose}
-              className="liquid-btn rounded-full border border-[#e7cbd8] bg-white px-5 py-2.5 text-sm font-medium text-[#683b50]"
+              className="rounded-full border border-[#e7cbd8] bg-white/85 px-5 py-2.5 text-sm font-medium text-[#683b50]"
             >
               Cancel
-            </button>
-            <button
+            </LiquidButton>
+            <LiquidButton
               type="submit"
-              className="liquid-btn rounded-full px-6 py-2.5 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.6)]"
+              className="rounded-full px-6 py-2.5 text-sm font-medium text-white shadow-[0_8px_20px_-8px_rgba(200,92,130,0.6)]"
               style={{ background: 'var(--vibe-gradient)' }}
             >
               Add Pin
-            </button>
+            </LiquidButton>
           </div>
         </form>
       </div>

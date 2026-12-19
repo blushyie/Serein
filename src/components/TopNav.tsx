@@ -1,12 +1,15 @@
+import type { RefObject } from 'react';
 import { Camera, Heart, LayoutDashboard, Plus, Search, Sparkles, X } from 'lucide-react';
 import type { AppTab } from '../types/moodboard';
 import { BowMark, SparkleStar } from './Icons';
+import { LiquidButton } from './LiquidButton';
 
 interface TopNavProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   totalSavedCount: number;
   boardCount: number;
   photoTrailEnabled: boolean;
@@ -21,6 +24,7 @@ export function TopNav({
   onTabChange,
   searchQuery,
   onSearchChange,
+  searchInputRef,
   totalSavedCount,
   boardCount,
   photoTrailEnabled,
@@ -92,6 +96,7 @@ export function TopNav({
             aria-hidden="true"
           />
           <input
+            ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => {
@@ -116,45 +121,45 @@ export function TopNav({
 
         {/* Action controls */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
+          <LiquidButton
             type="button"
             onClick={onTogglePhotoTrail}
             aria-pressed={photoTrailEnabled}
             aria-label={`Photo Trail: ${photoTrailEnabled ? 'ON' : 'OFF'}`}
             title="Toggle floating Polaroid photo cursor trail"
-            className={`liquid-squish hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:inline-flex ${
+            className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:inline-flex ${
               photoTrailEnabled
-                ? 'border-[#e4a9c2] bg-[#fff0f6] text-[#8a2e55]'
-                : 'border-white/95 bg-white/75 text-[#7f566b] hover:bg-white'
+                ? 'border-[#e4a9c2] bg-[#fff0f6]/88 text-[#8a2e55]'
+                : 'border-white/95 bg-white/72 text-[#7f566b] hover:bg-white/92'
             }`}
           >
             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Photo Trail: {photoTrailEnabled ? 'ON' : 'OFF'}</span>
-          </button>
+          </LiquidButton>
 
-          <button
+          <LiquidButton
             type="button"
             onClick={onOpenCreateBoard}
             aria-label="Create Board"
-            className="liquid-btn inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#e7b4c8]/70 bg-white/85 px-2.5 py-1.5 text-xs font-medium text-[#5c2c42] shadow-sm hover:border-[#d88fad] hover:bg-[#fff0f6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#e7b4c8]/75 bg-white/78 px-2.5 py-1.5 text-xs font-medium text-[#5c2c42] shadow-sm hover:border-[#d88fad] hover:bg-[#fff0f6]/92 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
           >
             <Plus className="h-3.5 w-3.5 text-[#c85c82] sm:h-4 sm:w-4" aria-hidden="true" />
             <span className="hidden md:inline">Create Board</span>
             <span className="md:hidden">Board</span>
-          </button>
+          </LiquidButton>
 
-          <button
+          <LiquidButton
             type="button"
             onClick={onOpenSavedBoards}
             aria-label={`Saved Boards (${boardCount} boards, ${totalSavedCount} saved pins)`}
-            className="liquid-btn inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d99ab5]/60 px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_6px_18px_-6px_rgba(200,92,130,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(200,92,130,0.65)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d99ab5]/60 px-2.5 py-1.5 text-xs font-medium text-white shadow-[0_6px_18px_-6px_rgba(200,92,130,0.55)] hover:shadow-[0_10px_24px_-6px_rgba(200,92,130,0.65)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
             style={{ background: 'var(--vibe-gradient)' }}
           >
             <Heart className="h-3.5 w-3.5 fill-white/90 text-white" aria-hidden="true" />
             <span className="hidden md:inline">Saved Boards</span>
             <span className="md:hidden">Saved</span>
             <span className="tabular-nums opacity-95">({totalSavedCount})</span>
-          </button>
+          </LiquidButton>
         </div>
       </div>
 
@@ -183,20 +188,20 @@ export function TopNav({
           </button>
         </div>
 
-        <button
+        <LiquidButton
           type="button"
           onClick={onTogglePhotoTrail}
           aria-pressed={photoTrailEnabled}
           aria-label={`Photo Trail: ${photoTrailEnabled ? 'ON' : 'OFF'}`}
           className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${
             photoTrailEnabled
-              ? 'border-[#e4a9c2] bg-[#fff0f6] text-[#8a2e55]'
+              ? 'border-[#e4a9c2] bg-[#fff0f6]/90 text-[#8a2e55]'
               : 'border-white/95 bg-white/75 text-[#7f566b]'
           }`}
         >
           <Camera className="h-3 w-3" aria-hidden="true" />
           <span>{photoTrailEnabled ? 'ON' : 'OFF'}</span>
-        </button>
+        </LiquidButton>
       </div>
     </header>
   );

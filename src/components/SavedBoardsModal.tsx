@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { Board, Pin } from '../types/moodboard';
 import { getBoardPins } from '../utils/moodboardLogic';
+import { LiquidButton } from './LiquidButton';
 
 interface SavedBoardsModalProps {
   open: boolean;
@@ -47,14 +48,14 @@ export function SavedBoardsModal({
         onClick={(e) => e.stopPropagation()}
         className="animate-bubble-morph glass-panel-strong relative max-h-[85vh] w-full max-w-2xl overflow-y-auto p-6 sm:p-7"
       >
-        <button
+        <LiquidButton
           type="button"
           onClick={onClose}
           aria-label="Close saved boards"
-          className="liquid-btn absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white bg-white/85 text-[#542c3f] hover:bg-[#ffe8f0]"
+          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white bg-white/85 text-[#542c3f] hover:bg-[#ffe8f0]"
         >
           <X className="h-4 w-4" />
-        </button>
+        </LiquidButton>
 
         <div className="pr-10">
           <h2 className="font-display text-2xl font-semibold text-[#3d2130]">Saved Boards</h2>
@@ -106,16 +107,16 @@ export function SavedBoardsModal({
                   <span className="text-xs font-medium text-[#7e5468] tabular-nums">
                     {count} {count === 1 ? 'pin' : 'pins'}
                   </span>
-                  <button
+                  <LiquidButton
                     type="button"
                     onClick={() => {
                       onSelectBoard(isActive ? null : board.id);
                       onClose();
                     }}
-                    className="liquid-btn rounded-full border border-white bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#4a2638] shadow-sm hover:bg-[#fff0f6]"
+                    className="rounded-full border border-white bg-white/85 px-3.5 py-1.5 text-xs font-medium text-[#4a2638] shadow-sm hover:bg-[#fff0f6]"
                   >
                     {isActive ? 'Show All' : 'Open Board'}
-                  </button>
+                  </LiquidButton>
                 </div>
               </div>
             );
@@ -140,17 +141,17 @@ export function SavedBoardsModal({
             </span>
           )}
 
-          <button
+          <LiquidButton
             type="button"
             onClick={() => {
               onClose();
               onOpenCreate();
             }}
-            className="liquid-btn inline-flex items-center gap-1.5 rounded-full bg-[#c85c82] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#b04b6f]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#c85c82] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#b04b6f]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New Board</span>
-          </button>
+          </LiquidButton>
         </div>
       </div>
     </div>
