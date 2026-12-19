@@ -37,7 +37,7 @@ export function TopNav({
           <button
             type="button"
             onClick={onResetHome}
-            aria-label="Rêverie home — show all pins"
+            aria-label="Serein home — show all pins"
             className="liquid-btn group flex shrink-0 items-center gap-1.5 rounded-full pr-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c85c82]/60 sm:gap-2"
           >
             <span className="relative flex h-8 w-8 items-center justify-center rounded-full border border-white bg-gradient-to-br from-[#ffe6ef] via-[#fffdf9] to-[#f3e8ff] shadow-sm sm:h-9 sm:w-9">
@@ -45,7 +45,7 @@ export function TopNav({
               <SparkleStar className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 text-[#d98eb2] sm:h-3 sm:w-3" />
             </span>
             <span className="pearlescent-text font-display whitespace-nowrap text-[20px] font-semibold tracking-tight sm:text-[26px]">
-              Rêverie
+              Serein
             </span>
           </button>
 

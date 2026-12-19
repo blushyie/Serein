@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Rêverie render error:', error, info);
+    console.error('Serein render error:', error, info);
   }
 
   private handleReset = () => {
@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
           style={{ backgroundColor: '#FFF2F6' }}
         >
           <div className="max-w-md rounded-[28px] border border-white bg-[#FFFDF9] p-8 text-center shadow-xl">
-            <p className="font-display text-2xl font-semibold text-[#3d2130]">Rêverie</p>
+            <p className="font-display text-2xl font-semibold text-[#3d2130]">Serein</p>
             <p className="mt-2 text-sm text-[#7c5367]">
               Something unexpected interrupted the moodboard. Refreshing restores the{' '}
               {DEFAULT_BOARDS.length} boards and {SEED_PINS.length} curated pins.

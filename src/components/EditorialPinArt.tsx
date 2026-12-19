@@ -78,7 +78,7 @@ export function EditorialMiniThumb({ variant }: { variant: EditorialArtVariant }
           className="flex h-full w-full items-center justify-center font-display text-xl italic text-[#8e4b6a]"
           style={{ background: 'linear-gradient(135deg, #fffdf9 0%, #ffeef5 55%, #f3e8ff 100%)' }}
         >
-          R
+          S
         </div>
       );
     case 'poetic-note':
@@ -419,12 +419,12 @@ export function EditorialPinArt({ variant, className = '' }: EditorialPinArtProp
           </svg>
 
           <div className="relative text-[11px] tracking-[0.2em] text-[#9b6a80] uppercase">
-            Maison Rêve
+            Maison Serein
           </div>
 
           <div className="relative flex flex-col items-center">
             <span className="font-display text-7xl italic font-normal text-[#8e4b6a] drop-shadow-sm">
-              R
+              S
             </span>
             <span className="mt-1 text-xs tracking-widest text-[#b67d96]">✦ ✦ ✦</span>
           </div>

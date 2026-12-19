@@ -284,7 +284,7 @@ export function validateAndCreatePin(input: {
     title,
     description:
       input.description.trim() ||
-      'A personal daydream added straight to your Rêverie moodboard.',
+      'A personal daydream added straight to your Serein moodboard.',
     category: input.category,
     tags: tags.length > 0 ? tags : [input.category.toLowerCase().split(' ')[0] ?? 'dreamy'],
     aspectClass: safeImage ? 'aspect-[3/4]' : 'aspect-[4/5]',
@@ -295,7 +295,7 @@ export function validateAndCreatePin(input: {
     accentGradient: 'linear-gradient(135deg, #ffe4ed 0%, #f3e8ff 52%, #fffdf9 100%)',
     creator: {
       name: 'You',
-      handle: '@my.reverie',
+      handle: '@my.serein',
       initials: 'YO',
       avatarGradient: 'linear-gradient(135deg, #ffd6e5 0%, #e9d5ff 100%)',
     },

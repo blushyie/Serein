@@ -230,7 +230,7 @@ export default function App() {
   };
 
   const handleSharePin = async (pin: Pin) => {
-    const shareText = `${pin.title} — ${pin.category} on Rêverie`;
+    const shareText = `${pin.title} — ${pin.category} on Serein`;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareText);
@@ -295,7 +295,7 @@ export default function App() {
       x: Math.round(window.innerWidth / 2),
       y: Math.round(window.innerHeight * 0.42),
     });
-    showToast(`Added "${pin.title}" to Rêverie`);
+    showToast(`Added "${pin.title}" to Serein`);
   };
 
   const handleDeleteBoard = (boardId: string) => {
@@ -317,7 +317,7 @@ export default function App() {
     setBoards(DEFAULT_BOARDS);
     setCanvasItems(seedInitialCanvasItems(SEED_PINS));
     handleResetHome();
-    showToast('Restored the full Rêverie gallery');
+    showToast('Restored the full Serein gallery');
   };
 
   const currentVibeBg = VIBE_THEMES.find((v) => v.id === vibe)?.bg ?? '#FFF2F6';
@@ -544,7 +544,7 @@ export default function App() {
           <div className="lace-divider opacity-60" aria-hidden="true" />
           <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-6 py-5 text-xs text-[#8d6478] sm:flex-row">
             <p className="font-display text-sm italic text-[#6e4156]">
-              Rêverie — Curated in soft pastel light
+              Serein — Curated in soft pastel light
             </p>
             <button
               type="button"
