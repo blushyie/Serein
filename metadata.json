@@ -1,0 +1,6 @@
+{
+  "name": "Rêverie",
+  "description": "A dreamy, ethereal pastel moodboard and visual inspiration gallery for coquette, fairycore, floral, and romantic aesthetics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
