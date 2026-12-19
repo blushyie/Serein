@@ -6,6 +6,7 @@ import { BottomDock, type DockActiveSlot } from './components/BottomDock';
 import { CanvasStudio } from './components/CanvasStudio';
 import { CreateBoardModal } from './components/CreateBoardModal';
 import { CreatePinModal } from './components/CreatePinModal';
+import { CreditBadge } from './components/CreditBadge';
 import { DreamyBackground } from './components/DreamyBackground';
 import { DreamyScrapbookOverlay } from './components/DreamyScrapbookOverlay';
 import { SparkleStar } from './components/Icons';
@@ -660,6 +661,9 @@ export default function App() {
         }}
         onPalettes={handleDockPalettes}
       />
+
+      {/* Tiny frosted-glass attribution pill in the bottom-right corner */}
+      <CreditBadge />
 
       {/* Dreamy Scrapbook full-screen frosted overlay */}
       <DreamyScrapbookOverlay
